@@ -1,21 +1,26 @@
 import { withSentryConfig } from '@sentry/nextjs/config';
 import createMDX from '@next/mdx';
 import type { NextConfig } from 'next';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-const nextConfig: NextConfig = {
-  /* config options here */
-  pageExtensions: ['js', 'jsx', 'mdx', 'ts', 'tsx'],
-  output: 'standalone',
-  // Standalone tracing follows Sentry's Node entry, but the runner loads its Bun entry.
-  outputFileTracingIncludes: {
-    '/*': [
-      'node_modules/@sentry/nextjs/build/cjs/index.bun.js',
-      'node_modules/@sentry/bun/package.json',
-      'node_modules/@sentry/bun/build/cjs/**/*.js',
-      'node_modules/@sentry/server-utils/build/cjs/**/*.js',
-    ],
-  },
-};
+async function nextConfig(phase: string): Promise<NextConfig> {
+  const config: NextConfig = {
+    pageExtensions: ['js', 'jsx', 'mdx', 'ts', 'tsx'],
+    output: 'standalone',
+  };
+
+  // Next traces the Node export even when Bun loads a different Sentry entry.
+  if (phase === PHASE_PRODUCTION_BUILD && process.versions.bun) {
+    const { nodeFileTrace } = await import('@vercel/nft');
+    const sentryEntry = require.resolve('@sentry/nextjs');
+    const { fileList } = await nodeFileTrace([sentryEntry], {
+      conditions: ['bun', 'node'],
+    });
+    config.outputFileTracingIncludes = { '/*': [...fileList].sort() };
+  }
+
+  return withMDX(config);
+}
 
 const withMDX = createMDX({
   // Add markdown plugins here, as desired
@@ -30,7 +35,7 @@ const withMDX = createMDX({
   },
 });
 
-export default withSentryConfig(withMDX(nextConfig), {
+export default withSentryConfig(nextConfig, {
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 
