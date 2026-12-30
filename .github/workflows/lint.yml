@@ -41,3 +41,23 @@ jobs:
         run: bun run build
         env:
           SKIP_T3_ENV_VALIDATION: 'true'
+      - name: Build and smoke-test the production image
+        env:
+          NEXT_PUBLIC_SENTRY_DSN: ''
+        run: |
+          docker build --tag adev-nextjs-blog:ci \
+            --build-arg NEXT_TELEMETRY_DISABLED \
+            --secret id=NEXT_PUBLIC_SENTRY_DSN,env=NEXT_PUBLIC_SENTRY_DSN .
+
+          container=$(docker run --detach --publish 127.0.0.1::3000 \
+            --env NEXT_PUBLIC_SENTRY_DSN adev-nextjs-blog:ci)
+          trap 'docker logs "$container"; docker rm --force "$container"' EXIT
+          address=$(docker port "$container" 3000/tcp)
+
+          for route in / /blog; do
+            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --retry 10 --retry-delay 1 --retry-all-errors --max-time 10 \
+              "http://$address$route")
+            echo "GET $route returned $status"
+            test "$status" = 200
+          done
