@@ -6,6 +6,15 @@ const nextConfig: NextConfig = {
   /* config options here */
   pageExtensions: ['js', 'jsx', 'mdx', 'ts', 'tsx'],
   output: 'standalone',
+  // Standalone tracing follows Sentry's Node entry, but the runner loads its Bun entry.
+  outputFileTracingIncludes: {
+    '/*': [
+      'node_modules/@sentry/nextjs/build/cjs/index.bun.js',
+      'node_modules/@sentry/bun/package.json',
+      'node_modules/@sentry/bun/build/cjs/**/*.js',
+      'node_modules/@sentry/server-utils/build/cjs/**/*.js',
+    ],
+  },
 };
 
 const withMDX = createMDX({
